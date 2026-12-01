@@ -422,9 +422,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-templates = Jinja2Templates(directory="templates")
-
-
 # ---------------------------------------------------------------------------
 # PYDANTIC INPUT MODEL  (29 raw user-facing fields)
 # ---------------------------------------------------------------------------
