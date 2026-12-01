@@ -469,10 +469,9 @@ class TransformerSpec(BaseModel):
 # ROUTES
 # ---------------------------------------------------------------------------
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
-
+    return templates.TemplateResponse(request=request, name="index.html")
 
 @app.get("/health")
 async def health():
@@ -530,4 +529,5 @@ async def predict(spec: TransformerSpec):
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=False)
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run("app:app", host="0.0.0.0", port=port, reload=False)
