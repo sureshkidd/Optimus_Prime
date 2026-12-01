@@ -20,9 +20,8 @@ import pandas as pd
 import torch
 import torch.nn as nn
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 warnings.filterwarnings("ignore")
@@ -469,9 +468,12 @@ class TransformerSpec(BaseModel):
 # ROUTES
 # ---------------------------------------------------------------------------
 
-@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def index(request: Request):
-    return templates.TemplateResponse(request=request, name="index.html")
+_HTML_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "index.html")
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    with open(_HTML_FILE, encoding="utf-8") as f:
+        return HTMLResponse(content=f.read())
 
 @app.get("/health")
 async def health():
