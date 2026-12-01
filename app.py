@@ -252,20 +252,33 @@ def _derive_lv_turns(result: dict, df_raw: pd.DataFrame) -> np.ndarray:
 def _apply_blend(
     mlp_res: dict, xgb_a_res: dict, xgb_b_res: dict, blend_weights: dict
 ) -> dict:
-    """Per-output weighted blend — mirrors train_final.py _apply_blend()."""
+    """
+    Per-output weighted blend.
+
+    blend_weights format (from saved artifact):
+      { col: { 'mlp_w': float, 'xgb_w': float, 'xgb_kind': 'cost'|'geo'|None } }
+
+    xgb_kind='cost' → use xgb_a_res (cost-optimised model)
+    xgb_kind='geo'  → use xgb_b_res (geometry-regularised model)
+    xgb_kind=None   → MLP only (xgb_w will be 0.0 anyway)
+    """
     blended = {}
-    all_cols = set(mlp_res) | set(xgb_a_res)
+    all_cols = set(mlp_res) | set(xgb_a_res) | set(xgb_b_res)
     for col in all_cols:
-        if col not in blend_weights:
-            # No blend config → use MLP value
-            blended[col] = mlp_res.get(col, xgb_a_res.get(col))
+        cfg = blend_weights.get(col)
+        if cfg is None:
+            blended[col] = mlp_res.get(col, xgb_a_res.get(col, xgb_b_res.get(col)))
             continue
-        cfg = blend_weights[col]
-        mw, aw, bw = cfg["mlp_w"], cfg["xgb_a_w"], cfg["xgb_b_w"]
+
+        mw  = cfg.get("mlp_w", 1.0)
+        xw  = cfg.get("xgb_w", 0.0)
+        kind = cfg.get("xgb_kind")
+
+        xgb_src = xgb_b_res if kind == "geo" else xgb_a_res
+
         m = mlp_res.get(col,   np.zeros(1))
-        a = xgb_a_res.get(col, np.zeros(1))
-        b = xgb_b_res.get(col, np.zeros(1))
-        blended[col] = mw * m + aw * a + bw * b
+        x = xgb_src.get(col,  np.zeros(1))
+        blended[col] = mw * m + xw * x
     return blended
 
 
