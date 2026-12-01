@@ -23,6 +23,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel, Field
 
 warnings.filterwarnings("ignore")
@@ -423,7 +424,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-templates = Jinja2Templates(directory="templates")
+_jinja_env = Environment(
+    loader=FileSystemLoader("templates"),
+    autoescape=False,
+    auto_reload=False,
+)
+templates = Jinja2Templates(env=_jinja_env)
 
 
 # ---------------------------------------------------------------------------
