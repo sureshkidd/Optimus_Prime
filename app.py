@@ -129,6 +129,11 @@ class TransformerMLP(nn.Module):
 def add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
+    # LV_Strip_Al_SE is a raw feature column the scaler was trained on.
+    # The form doesn't collect it; derive it from the Cu rate (standard 0.55× factor).
+    if "LV_Strip_Al_SE" not in df.columns:
+        df["LV_Strip_Al_SE"] = df["LV_Strip_Cu_SE"] * 0.55
+
     # ── Group 1: always computed ──────────────────────────────────────────────
     df["log_Rating"]    = np.log(df["Rating"].clip(lower=1.0))
     df["Rating_cbrt"]   = np.cbrt(df["Rating"])
@@ -416,7 +421,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Transformer Design Predictor",
+    title="Optimus Prime - Transformer Design Predictor",
     description="Predicts optimal design parameters and cost for power transformers.",
     version="1.0.0",
     lifespan=lifespan,
