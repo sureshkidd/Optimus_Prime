@@ -1,16 +1,16 @@
 """
 app.py — FastAPI web service for the Transformer Design Prediction model (v4.2).
 
-Works directly with already-uploaded v4.2 artifacts (no retraining required):
-  - Registers both custom __main__ callables (asymmetric_cost_objective and
-    asymmetric_cost_metric) before unpickling xgb_models.pkl
-  - Switches CUDA-trained XGBoost boosters to CPU automatically on Render
-  - Reads feature_names, target_names, stacking_factor, std_cd_al, std_cd_cu
-    directly from schema.pkl
-  - Normalizes Frequency float -> '50'/'60' to match label_encoders.pkl
-  - Loads artifacts in a background thread so Uvicorn binds $PORT immediately
+Uses already-uploaded v4.2 artifacts + artifacts/input_priors.json (no retraining):
+  GET/HEAD /           -> HTML frontend (templates/index.html)
+  GET      /health     -> Startup status & loaded schema diagnostics
+  GET      /priors     -> Dataset-verified presets & rating-curve anchors
+  GET      /defaults   -> Log-interpolated geometry bounds & median rates for any kVA
+  POST     /predict    -> Hybrid MLP + XGBoost prediction with band-aware warnings
 """
 
+import json
+import math
 import os
 import sys
 import threading
@@ -24,7 +24,7 @@ import pandas as pd
 import torch
 import torch.nn as nn
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -33,7 +33,6 @@ torch.set_num_threads(1)
 
 # ---------------------------------------------------------------------------
 # CUSTOM TRAINING CALLABLES (REQUIRED TO UNPICKLE xgb_models.pkl ON UVICORN)
-# Not executed during .predict(); only needed so pickle finds the symbols.
 # ---------------------------------------------------------------------------
 
 def asymmetric_cost_objective(y_true, y_pred):
@@ -49,7 +48,6 @@ def asymmetric_cost_metric(y_true, y_pred):
 
 
 def _register_main_stubs():
-    """Expose custom training symbols on __main__ for uvicorn/gunicorn unpickling."""
     main_mod = sys.modules.get("__main__")
     if main_mod is not None:
         if not hasattr(main_mod, "asymmetric_cost_objective"):
@@ -97,7 +95,8 @@ TARGET_UNITS = {
     "LV_Edge_Strip": "mm",
 }
 
-_TYPICAL = {
+# Fallback global p5-p95 ranges if input_priors.json is absent
+_GLOBAL_TYPICAL = {
     "Total_Cost":    (409_721, 56_435_784),
     "Core_Width":    (218,     1245),
     "Flux_Density":  (1.40,    1.70),
@@ -152,6 +151,67 @@ class TransformerMLP(nn.Module):
 
 
 # ---------------------------------------------------------------------------
+# PRIORS INTERPOLATION HELPERS (input_priors.json)
+# ---------------------------------------------------------------------------
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def interpolate_priors(rating_kva: float, rating_curve: list[dict]) -> Optional[dict[str, Any]]:
+    """Log-rating interpolation of medians and p5-p95 bounds from input_priors.json."""
+    if not rating_curve:
+        return None
+
+    curve = sorted(rating_curve, key=lambda x: x["rating_kva"])
+    r = max(1.0, float(rating_kva))
+
+    if r <= curve[0]["rating_kva"]:
+        lo = hi = curve[0]
+        t = 0.0
+    elif r >= curve[-1]["rating_kva"]:
+        lo = hi = curve[-1]
+        t = 0.0
+    else:
+        lo, hi = curve[0], curve[-1]
+        for i in range(len(curve) - 1):
+            if curve[i]["rating_kva"] <= r <= curve[i + 1]["rating_kva"]:
+                lo, hi = curve[i], curve[i + 1]
+                break
+        denom = math.log(hi["rating_kva"]) - math.log(lo["rating_kva"])
+        t = (math.log(r) - math.log(lo["rating_kva"])) / denom if denom > 0 else 0.0
+
+    medians = {}
+    for k, v_lo in lo.get("medians", {}).items():
+        v_hi = hi.get("medians", {}).get(k, v_lo)
+        medians[k] = round(_lerp(float(v_lo), float(v_hi), t), 2)
+
+    input_p5_p95 = {}
+    for k, pair_lo in lo.get("input_p5_p95", {}).items():
+        pair_hi = hi.get("input_p5_p95", {}).get(k, pair_lo)
+        input_p5_p95[k] = [
+            round(_lerp(float(pair_lo[0]), float(pair_hi[0]), t), 2),
+            round(_lerp(float(pair_lo[1]), float(pair_hi[1]), t), 2),
+        ]
+
+    output_p5_p95 = {}
+    for k, pair_lo in lo.get("output_p5_p95", {}).items():
+        pair_hi = hi.get("output_p5_p95", {}).get(k, pair_lo)
+        output_p5_p95[k] = [
+            round(_lerp(float(pair_lo[0]), float(pair_hi[0]), t), 3),
+            round(_lerp(float(pair_lo[1]), float(pair_hi[1]), t), 3),
+        ]
+
+    return {
+        "rating_kva": rating_kva,
+        "bracket_kva": [lo["rating_kva"], hi["rating_kva"]],
+        "medians": medians,
+        "input_p5_p95": input_p5_p95,
+        "output_p5_p95": output_p5_p95,
+    }
+
+
+# ---------------------------------------------------------------------------
 # FEATURE ENGINEERING (MATCHES schema.pkl v4.2)
 # ---------------------------------------------------------------------------
 
@@ -177,8 +237,9 @@ def add_engineered_features(
 ) -> pd.DataFrame:
     df = df.copy()
 
-    if "LV_Strip_Al_SE" not in df.columns:
-        df["LV_Strip_Al_SE"] = df["LV_Strip_Cu_SE"] * 0.55
+    # Fallback if LV_Strip_Al_SE omitted (dataset median ratio is ~0.386x Cu)
+    if "LV_Strip_Al_SE" not in df.columns or df["LV_Strip_Al_SE"].isna().any():
+        df["LV_Strip_Al_SE"] = df["LV_Strip_Cu_SE"] * 0.386
 
     df["log_Rating"] = np.log(df["Rating"].clip(lower=1.0))
     df["Rating_cbrt"] = np.cbrt(df["Rating"])
@@ -211,7 +272,6 @@ def add_engineered_features(
 # ---------------------------------------------------------------------------
 
 def _norm_cat(val: Any) -> str:
-    """Convert float 50.0 -> '50' so Frequency matches LabelEncoder classes ['50', '60']."""
     if isinstance(val, (float, np.floating)) and float(val).is_integer():
         return str(int(val))
     return str(val).strip()
@@ -274,7 +334,6 @@ def _to_physical(unscaled_map: dict[str, np.ndarray], df_raw: pd.DataFrame) -> d
 
 
 def _derive_lv_turns(phys: dict[str, np.ndarray], df_raw: pd.DataFrame, stacking_factor: float) -> np.ndarray:
-    """Faraday's law using LV phase voltage: N = V_phase / (4.44 * f * B * A)."""
     core_w = np.maximum(phys.get("Core_Width", np.full(len(df_raw), 300.0)), 10.0)
     flux = np.maximum(phys.get("Flux_Density", np.full(len(df_raw), 1.6)), 0.2)
     freq = _parse_freq(df_raw["Frequency"])
@@ -285,7 +344,6 @@ def _derive_lv_turns(phys: dict[str, np.ndarray], df_raw: pd.DataFrame, stacking
 
 
 def _xgb_predict_one(model: Any, X_skip: np.ndarray, X_deep: np.ndarray) -> np.ndarray:
-    """Predicts cleanly on CPU with either XGBRegressor or Booster."""
     is_booster = model.__class__.__name__ == "Booster"
     expected_dim = None
     if is_booster and hasattr(model, "num_features"):
@@ -328,6 +386,7 @@ class ModelState:
     label_encoders: Optional[dict] = None
     feature_cols: Optional[list[str]] = None
     target_cols: Optional[list[str]] = None
+    priors: Optional[dict[str, Any]] = None
     stacking_factor: float = 0.95
     std_cd_al: float = 2.0
     std_cd_cu: float = 3.0
@@ -342,12 +401,10 @@ state = ModelState()
 
 def load_artifacts():
     try:
-        # Must run BEFORE joblib.load("xgb_models.pkl")
         _register_main_stubs()
-
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        # 1. Load schema.pkl (v4.2) and mlp_best.pt
+        # 1. Load schema.pkl + mlp_best.pt
         schema_path = os.path.join(ARTIFACT_DIR, "schema.pkl")
         schema = joblib.load(schema_path) if os.path.exists(schema_path) else {}
 
@@ -356,7 +413,6 @@ def load_artifacts():
             map_location=device,
             weights_only=False,
         )
-
         state_dict = ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt
 
         feature_cols = (
@@ -385,7 +441,7 @@ def load_artifacts():
         target_scalers = joblib.load(os.path.join(ARTIFACT_DIR, "target_scalers.pkl"))
         blend_weights = joblib.load(os.path.join(ARTIFACT_DIR, "blend_weights.pkl"))
 
-        # 3. Load v4.2 xgb_models.pkl and switch CUDA boosters -> CPU if needed
+        # 3. Load v4.2 xgb_models.pkl and force CPU on Render
         xgb_models = joblib.load(os.path.join(ARTIFACT_DIR, "xgb_models.pkl"))
         if device.type == "cpu" and isinstance(xgb_models, dict):
             for model in xgb_models.values():
@@ -400,7 +456,13 @@ def load_artifacts():
                     except Exception:
                         pass
 
-        # 4. Save state
+        # 4. Load optional input_priors.json
+        priors_path = os.path.join(ARTIFACT_DIR, "input_priors.json")
+        priors = None
+        if os.path.exists(priors_path):
+            with open(priors_path, encoding="utf-8") as f:
+                priors = json.load(f)
+
         state.mlp = mlp
         state.xgb_models = xgb_models
         state.blend_weights = blend_weights
@@ -409,6 +471,7 @@ def load_artifacts():
         state.label_encoders = label_encoders
         state.feature_cols = list(feature_cols)
         state.target_cols = list(target_cols)
+        state.priors = priors
         state.stacking_factor = float(schema.get("stacking_factor", 0.95))
         state.std_cd_al = float(schema.get("std_cd_al", 2.0))
         state.std_cd_cu = float(schema.get("std_cd_cu", 3.0))
@@ -417,8 +480,7 @@ def load_artifacts():
 
         print(
             f"[Startup] Ready | device={device} | n_in={n_in} | n_out={n_out} | "
-            f"sf={state.stacking_factor} | cd_al={state.std_cd_al} | cd_cu={state.std_cd_cu} | "
-            f"active_xgb={list(xgb_models.keys())}",
+            f"priors={'loaded' if priors else 'missing'} | active_xgb={list(xgb_models.keys())}",
             flush=True,
         )
 
@@ -445,7 +507,7 @@ def run_prediction(specs_df: pd.DataFrame) -> tuple[dict[str, float], dict[str, 
 
     mlp_out_np = mlp_out_sc.cpu().numpy()
     deep_np = hidden_features.cpu().numpy()
-    skip_np = np.hstack([X, deep_np])  # 40 raw scaled + 256 deep = 296 dims
+    skip_np = np.hstack([X, deep_np])
 
     mlp_unscaled = _unscale_all(mlp_out_np, state.target_cols, state.target_scalers)
 
@@ -493,14 +555,12 @@ def run_prediction(specs_df: pd.DataFrame) -> tuple[dict[str, float], dict[str, 
     lv_area_mm2 = hybrid_out.get("LV_Width_Dia", 0.0) * hybrid_out.get("LV_Thickness", 0.0)
     lv_current_a = float(df_eng["LV_Current_Amps"].iloc[0])
     j_lv = lv_current_a / max(lv_area_mm2, 1e-3)
-    theo_core_area_mm2 = (float(df_eng["Theoretical_Core_Width"].iloc[0]) ** 2) * state.stacking_factor
 
     meta = {
         "cost_source": cost_source,
         "lv_turns_rounded": int(round(hybrid_out.get("LV_Turns", 1.0))),
         "lv_conductor_area_mm2": round(lv_area_mm2, 2),
         "lv_current_density_a_mm2": round(j_lv, 2),
-        "theoretical_core_area_mm2": round(theo_core_area_mm2, 0),
     }
     return mlp_out, hybrid_out, meta
 
@@ -519,40 +579,41 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Optimus Prime - Transformer Design Predictor",
     description="Predicts optimal design parameters and cost for power transformers (v4.2).",
-    version="4.2.0",
+    version="4.2.1",
     lifespan=lifespan,
 )
 
 
 class TransformerSpec(BaseModel):
-    Rating:               float = Field(..., description="kVA rating (25-150000)")
-    HV_Line_Voltage:      float = Field(..., description="HV side line voltage (V)")
-    LV_Line_Voltage:      float = Field(..., description="LV side line voltage (V)")
-    Frequency:            float = Field(50,  description="50 or 60 Hz")
+    Rating:               float = Field(..., gt=0, description="kVA rating (25-150000)")
+    HV_Line_Voltage:      float = Field(..., gt=0, description="HV side line voltage (V)")
+    LV_Line_Voltage:      float = Field(..., gt=0, description="LV side line voltage (V)")
+    Frequency:            float = Field(50, description="50 or 60 Hz")
     Vector_Group:         str   = Field(..., description="Dy11y11 | Dyn1 | Dyn11 | Dzn0 | YNd11 | YNyn0")
-    Target_Pct_Impedance: float = Field(..., description="% impedance (4-14)")
+    Target_Pct_Impedance: float = Field(..., gt=0, description="% impedance")
     Cooling_Type:         str   = Field(..., description="KNAF | KNAN | ODAF | OFAF | ONAF | ONAN")
-    Standard_BIL:         float = Field(..., description="kV BIL (75/95/125/170/325/550/650/950)")
+    Standard_BIL:         float = Field(..., gt=0, description="kV BIL")
     Conductor_Material:   str   = Field(..., description="Cu or Al")
     Core_Grade:           str   = Field(..., description="AMST | Hi-B | M4 | M5 | M6 | NL-M4 | ZDKH")
-    Max_Flux_Density_max: float = Field(..., description="Max flux density (T, 1.30-1.75)")
-    No_Load_Loss:         float = Field(..., description="Guaranteed no-load loss (W)")
-    Load_Loss:            float = Field(..., description="Guaranteed load loss (W)")
-    Capitalization:       int   = Field(0,   description="0 = no capitalisation, 1 = capitalised")
-    AMTSA1:               float = Field(..., description="CRGO/AMST core steel (INR/kg)")
-    LV_Strip_Cu_SE:       float = Field(..., description="LV conductor Cu (INR/kg)")
-    HV_Wire_Cu_SE:        float = Field(..., description="HV conductor Cu (INR/kg)")
-    Oil_Cost:             float = Field(..., description="Transformer oil (INR/litre)")
-    MS_Cost:              float = Field(..., description="Mild steel tank (INR/kg)")
-    PS_Radiator_Cost:     float = Field(..., description="Radiator panel (INR/unit)")
-    Insulation_Cost:      float = Field(..., description="Insulation paper (INR/kg)")
-    Other_Material_Cost:  float = Field(..., description="Sundry materials (INR)")
-    Core_Area_min:        float = Field(..., description="Min core cross-section (mm^2)")
-    Core_Area_max:        float = Field(..., description="Max core cross-section (mm^2)")
-    Window_Height_min:    float = Field(..., description="Min window height (mm)")
-    Window_Height_max:    float = Field(..., description="Max window height (mm)")
-    Window_Width_min:     float = Field(..., description="Min window width (mm)")
-    Window_Width_max:     float = Field(..., description="Max window width (mm)")
+    Max_Flux_Density_max: float = Field(..., gt=0, description="Max flux density (T)")
+    No_Load_Loss:         float = Field(..., gt=0, description="Guaranteed no-load loss (W)")
+    Load_Loss:            float = Field(..., gt=0, description="Guaranteed load loss (W)")
+    Capitalization:       int   = Field(0, description="0 = no capitalisation, 1 = capitalised")
+    AMTSA1:               float = Field(..., gt=0, description="Core steel (INR/kg)")
+    LV_Strip_Al_SE:       Optional[float] = Field(None, gt=0, description="LV conductor Al (INR/kg)")
+    LV_Strip_Cu_SE:       float = Field(..., gt=0, description="LV conductor Cu (INR/kg)")
+    HV_Wire_Cu_SE:        float = Field(..., gt=0, description="HV conductor Cu (INR/kg)")
+    Oil_Cost:             float = Field(..., gt=0, description="Transformer oil (INR/litre)")
+    MS_Cost:              float = Field(..., gt=0, description="Mild steel tank (INR/kg)")
+    PS_Radiator_Cost:     float = Field(..., gt=0, description="Radiator panel (INR/unit)")
+    Insulation_Cost:      float = Field(..., gt=0, description="Insulation paper (INR/kg)")
+    Other_Material_Cost:  float = Field(..., ge=0, description="Sundry materials (INR)")
+    Core_Area_min:        float = Field(..., gt=0, description="Min core cross-section (mm^2)")
+    Core_Area_max:        float = Field(..., gt=0, description="Max core cross-section (mm^2)")
+    Window_Height_min:    float = Field(..., gt=0, description="Min window height (mm)")
+    Window_Height_max:    float = Field(..., gt=0, description="Max window height (mm)")
+    Window_Width_min:     float = Field(..., gt=0, description="Min window width (mm)")
+    Window_Width_max:     float = Field(..., gt=0, description="Max window width (mm)")
 
 
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -569,11 +630,33 @@ async def health():
         "device": str(state.device) if state.device else None,
         "n_in": len(state.feature_cols) if state.feature_cols else None,
         "n_out": len(state.target_cols) if state.target_cols else None,
-        "stacking_factor": state.stacking_factor,
-        "std_cd_al": state.std_cd_al,
-        "std_cd_cu": state.std_cd_cu,
+        "priors_loaded": state.priors is not None,
         "active_xgb": list(state.xgb_models.keys()) if state.xgb_models else [],
     }
+
+
+@app.get("/priors")
+async def get_priors():
+    if not state.ready:
+        state.ready_event.wait(timeout=15.0)
+    if state.priors is None:
+        return {"presets": {}, "anchors_kva": []}
+    return {
+        "presets": state.priors.get("presets", {}),
+        "anchors_kva": [row["rating_kva"] for row in state.priors.get("rating_curve", [])],
+    }
+
+
+@app.get("/defaults")
+async def get_defaults(rating: float = Query(..., gt=0, le=250000)):
+    if not state.ready:
+        state.ready_event.wait(timeout=15.0)
+    if state.priors is None or not state.priors.get("rating_curve"):
+        raise HTTPException(status_code=404, detail="input_priors.json not found in artifacts/.")
+    result = interpolate_priors(rating, state.priors["rating_curve"])
+    if result is None:
+        raise HTTPException(status_code=404, detail="No rating anchors available.")
+    return result
 
 
 @app.post("/predict")
@@ -585,7 +668,11 @@ async def predict(spec: TransformerSpec):
     if not state.ready:
         raise HTTPException(status_code=503, detail="Model is still loading. Retry in a few seconds.")
 
-    specs_df = pd.DataFrame([spec.model_dump()])
+    row_dict = spec.model_dump()
+    if row_dict.get("LV_Strip_Al_SE") is None:
+        row_dict["LV_Strip_Al_SE"] = round(row_dict["LV_Strip_Cu_SE"] * 0.386, 2)
+
+    specs_df = pd.DataFrame([row_dict])
 
     try:
         mlp_out, hybrid_out, meta = run_prediction(specs_df)
@@ -593,12 +680,45 @@ async def predict(spec: TransformerSpec):
         raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}")
 
     warnings_out: list[str] = []
-    for col, val in hybrid_out.items():
-        lo, hi = _TYPICAL.get(col, (None, None))
-        if lo is not None and (val < lo or val > hi):
-            warnings_out.append(
-                f"{col} = {val:.3g} is outside the p5-p95 training range ({lo:.3g} - {hi:.3g})"
-            )
+
+    # 1. Band-aware input & output p5-p95 checks using input_priors.json
+    band_priors = (
+        interpolate_priors(spec.Rating, state.priors.get("rating_curve", []))
+        if state.priors else None
+    )
+
+    if band_priors:
+        # Check input geometry bounds against dataset distribution for this rating
+        for col, (lo, hi) in band_priors["input_p5_p95"].items():
+            val = float(row_dict.get(col, 0.0))
+            if val < lo * 0.75 or val > hi * 1.35:
+                warnings_out.append(
+                    f"Input {col} = {val:,.1f} is outside typical {spec.Rating:g} kVA training bounds "
+                    f"({lo:,.1f} – {hi:,.1f}) — click 'Auto-fill Bounds' to align"
+                )
+
+        # Check predicted outputs against dataset p5-p95 for this rating
+        for col, val in hybrid_out.items():
+            bounds = band_priors["output_p5_p95"].get(col)
+            if bounds is not None:
+                lo, hi = bounds
+                # Allow slight slack when lo == hi (e.g., HV_Width_Dia floored at 4.0 mm)
+                pad = max(abs(hi) * 0.08, 0.5) if lo == hi else 0.0
+                if val < (lo - pad) or val > (hi + pad):
+                    warnings_out.append(
+                        f"{col} = {val:.3g} is outside the {spec.Rating:g} kVA p5–p95 range ({lo:.3g} – {hi:.3g})"
+                    )
+    else:
+        for col, val in hybrid_out.items():
+            lo, hi = _GLOBAL_TYPICAL.get(col, (None, None))
+            if lo is not None and (val < lo or val > hi):
+                warnings_out.append(
+                    f"{col} = {val:.3g} is outside the global p5–p95 training range ({lo:.3g} – {hi:.3g})"
+                )
+
+    # 2. Physics sanity checks
+    if hybrid_out.get("HV_Width_Dia", 1.0) <= 0:
+        warnings_out.append("HV_Width_Dia predicted <= 0 mm (out-of-distribution input).")
 
     flux = hybrid_out.get("Flux_Density", 0.0)
     if flux > spec.Max_Flux_Density_max:
@@ -609,19 +729,13 @@ async def predict(spec: TransformerSpec):
     j_lv = meta["lv_current_density_a_mm2"]
     if j_lv < 1.0 or j_lv > 4.5:
         warnings_out.append(
-            f"Implied LV current density ({j_lv:.2f} A/mm^2) is outside typical range (1.2 - 4.0 A/mm^2)"
-        )
-
-    theo_area = meta["theoretical_core_area_mm2"]
-    if spec.Core_Area_max > theo_area * 3.5 or spec.Core_Area_min > theo_area * 3.0:
-        warnings_out.append(
-            f"Input Core_Area bounds ({spec.Core_Area_min:,.0f}-{spec.Core_Area_max:,.0f} mm^2) "
-            f"look oversized for {spec.Rating:g} kVA (expected ~{theo_area:,.0f} mm^2)"
+            f"Implied LV current density ({j_lv:.2f} A/mm²) is outside typical range (1.2 – 4.0 A/mm²)"
         )
 
     if meta["cost_source"].startswith("MLP fallback"):
         warnings_out.append("Cost fell back to MLP because XGBoost deviated >4x from MLP.")
 
+    # Format display payload
     formatted_hybrid, formatted_mlp = {}, {}
     for col in _PRIMARY_TARGET_DISPLAY:
         unit = TARGET_UNITS.get(col, "")
