@@ -46,6 +46,20 @@
       padding: 1.5rem 1.75rem;
       box-shadow: 0 2px 10px rgba(0,0,0,.07);
     }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      border-bottom: 2px solid #e8ecf0;
+      padding-bottom: .6rem;
+      margin-bottom: 1.1rem;
+    }
+    .card-header h2 {
+      border-bottom: none;
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
     .card h2 {
       font-size: .9rem;
       text-transform: uppercase;
@@ -96,9 +110,21 @@
     }
     .field input.error { border-color: #e74c3c; }
 
-    .span2 { grid-column: 1 / -1; }
+    /* ── Buttons ── */
+    .secondary-btn {
+      padding: .28rem .7rem;
+      border: 1.5px solid #1a6bb5;
+      border-radius: 6px;
+      background: #f0f6fc;
+      color: #0f3460;
+      font-size: .75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .secondary-btn:hover { background: #1a6bb5; color: #fff; }
+    .secondary-btn:disabled { opacity: .5; cursor: not-allowed; }
 
-    /* ── Submit button ── */
     #submitBtn {
       display: block;
       width: 100%;
@@ -117,6 +143,13 @@
     #submitBtn:hover  { opacity: .9; }
     #submitBtn:active { transform: scale(.98); }
     #submitBtn:disabled { opacity: .55; cursor: not-allowed; }
+
+    .status-note {
+      font-size: .76rem;
+      color: #1a6bb5;
+      margin-top: .5rem;
+      min-height: 1.1em;
+    }
 
     /* ── Spinner ── */
     #spinner {
@@ -184,6 +217,18 @@
     .delta.pos { color: #27ae60; }
     .delta.neg { color: #e74c3c; }
 
+    .physics-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem 1.5rem;
+      margin-top: .9rem;
+      padding-top: .75rem;
+      border-top: 1px solid #eef1f5;
+      font-size: .8rem;
+      color: #555;
+    }
+    .physics-strip strong { color: #0f3460; }
+
     /* Warnings */
     #warningBox {
       display: none;
@@ -215,7 +260,6 @@
       display: flex;
       flex-wrap: wrap;
       gap: .5rem;
-      margin-bottom: 1rem;
     }
     .preset-btn {
       padding: .32rem .75rem;
@@ -248,7 +292,7 @@
   </svg>
   <div>
     <h1>Optimus Prime — Transformer Design Predictor</h1>
-    <p>AI-powered design optimisation &amp; cost estimation — MLP + XGBoost hybrid model</p>
+    <p>AI-powered design optimisation &amp; cost estimation — MLP + XGBoost hybrid model (v4.2)</p>
   </div>
 </header>
 
@@ -256,13 +300,13 @@
   <!-- ── LEFT: Input form ── -->
   <div>
     <div class="card">
-      <h2>Quick Presets</h2>
+      <h2>Quick Presets <span style="font-weight:400;font-size:.73rem;color:#888">(Dataset-Verified Rows)</span></h2>
       <div class="presets">
-        <button class="preset-btn" onclick="loadPreset('200kva')">200 kVA ONAN</button>
-        <button class="preset-btn" onclick="loadPreset('1mva')">1 MVA ONAN</button>
-        <button class="preset-btn" onclick="loadPreset('10mva')">10 MVA ONAF</button>
-        <button class="preset-btn" onclick="loadPreset('25mva')">25 MVA ODAF</button>
-        <button class="preset-btn" onclick="loadPreset('80mva')">80 MVA ODAF</button>
+        <button class="preset-btn" onclick="loadPreset('200kva')">200 kVA</button>
+        <button class="preset-btn" onclick="loadPreset('1mva')">1 MVA</button>
+        <button class="preset-btn" onclick="loadPreset('10mva')">10 MVA</button>
+        <button class="preset-btn" onclick="loadPreset('25mva')">25 MVA</button>
+        <button class="preset-btn" onclick="loadPreset('80mva')">80 MVA (Kaggle Ref)</button>
       </div>
     </div>
 
@@ -272,17 +316,17 @@
 
         <div class="field">
           <label>Rating <span class="unit">kVA</span></label>
-          <input type="number" id="Rating" min="25" max="150000" placeholder="e.g. 200" required />
+          <input type="number" id="Rating" min="25" max="150000" step="any" placeholder="e.g. 200" required />
         </div>
 
         <div class="field">
           <label>HV Line Voltage <span class="unit">V</span></label>
-          <input type="number" id="HV_Line_Voltage" placeholder="e.g. 11000" required />
+          <input type="number" id="HV_Line_Voltage" step="any" placeholder="e.g. 11000" required />
         </div>
 
         <div class="field">
           <label>LV Line Voltage <span class="unit">V</span></label>
-          <input type="number" id="LV_Line_Voltage" placeholder="e.g. 433" required />
+          <input type="number" id="LV_Line_Voltage" step="any" placeholder="e.g. 433" required />
         </div>
 
         <div class="field">
@@ -298,6 +342,7 @@
           <select id="Vector_Group">
             <option>Dyn11</option>
             <option>Dyn1</option>
+            <option>Dy11y11</option>
             <option>Dzn0</option>
             <option>YNd11</option>
             <option>YNyn0</option>
@@ -316,21 +361,28 @@
             <option>ONAF</option>
             <option>OFAF</option>
             <option>ODAF</option>
+            <option>KNAN</option>
+            <option>KNAF</option>
           </select>
         </div>
 
         <div class="field">
           <label>Standard BIL <span class="unit">kV</span></label>
-          <select id="Standard_BIL">
-            <option value="75" selected>75</option>
-            <option value="95">95</option>
-            <option value="125">125</option>
-            <option value="170">170</option>
-            <option value="325">325</option>
-            <option value="550">550</option>
-            <option value="650">650</option>
-            <option value="950">950</option>
-          </select>
+          <input type="number" id="Standard_BIL" list="bilOptions" step="any" placeholder="e.g. 95" required />
+          <datalist id="bilOptions">
+            <option value="75"></option>
+            <option value="95"></option>
+            <option value="125"></option>
+            <option value="150"></option>
+            <option value="170"></option>
+            <option value="200"></option>
+            <option value="250"></option>
+            <option value="325"></option>
+            <option value="450"></option>
+            <option value="550"></option>
+            <option value="650"></option>
+            <option value="950"></option>
+          </datalist>
         </div>
 
         <div class="field">
@@ -349,6 +401,7 @@
             <option>M4</option>
             <option>M5</option>
             <option>M6</option>
+            <option>NL-M4</option>
             <option>ZDKH</option>
           </select>
         </div>
@@ -368,12 +421,12 @@
 
         <div class="field">
           <label>No-Load Loss <span class="unit">W</span></label>
-          <input type="number" id="No_Load_Loss" placeholder="e.g. 350" required />
+          <input type="number" id="No_Load_Loss" step="any" placeholder="e.g. 411" required />
         </div>
 
         <div class="field">
           <label>Load Loss <span class="unit">W</span></label>
-          <input type="number" id="Load_Loss" placeholder="e.g. 2800" required />
+          <input type="number" id="Load_Loss" step="any" placeholder="e.g. 1776" required />
         </div>
 
       </div>
@@ -385,82 +438,93 @@
 
         <div class="field">
           <label>CRGO Core Steel <span class="unit">INR/kg</span></label>
-          <input type="number" id="AMTSA1" placeholder="e.g. 380" required />
+          <input type="number" id="AMTSA1" step="any" placeholder="e.g. 300" required />
+        </div>
+
+        <div class="field">
+          <label>LV Conductor Al <span class="unit">INR/kg</span></label>
+          <input type="number" id="LV_Strip_Al_SE" step="any" placeholder="e.g. 305" required />
         </div>
 
         <div class="field">
           <label>LV Conductor Cu <span class="unit">INR/kg</span></label>
-          <input type="number" id="LV_Strip_Cu_SE" placeholder="e.g. 1100" required />
+          <input type="number" id="LV_Strip_Cu_SE" step="any" placeholder="e.g. 790" required />
         </div>
 
         <div class="field">
           <label>HV Conductor Cu <span class="unit">INR/kg</span></label>
-          <input type="number" id="HV_Wire_Cu_SE" placeholder="e.g. 1120" required />
+          <input type="number" id="HV_Wire_Cu_SE" step="any" placeholder="e.g. 815" required />
         </div>
 
         <div class="field">
           <label>Transformer Oil <span class="unit">INR/litre</span></label>
-          <input type="number" id="Oil_Cost" placeholder="e.g. 110" required />
+          <input type="number" id="Oil_Cost" step="any" placeholder="e.g. 120" required />
         </div>
 
         <div class="field">
           <label>MS Tank Steel <span class="unit">INR/kg</span></label>
-          <input type="number" id="MS_Cost" placeholder="e.g. 95" required />
+          <input type="number" id="MS_Cost" step="any" placeholder="e.g. 90" required />
         </div>
 
         <div class="field">
           <label>Radiator Panel <span class="unit">INR/unit</span></label>
-          <input type="number" id="PS_Radiator_Cost" placeholder="e.g. 7000" required />
+          <input type="number" id="PS_Radiator_Cost" step="any" placeholder="e.g. 8000" required />
         </div>
 
         <div class="field">
           <label>Insulation Paper <span class="unit">INR/kg</span></label>
-          <input type="number" id="Insulation_Cost" placeholder="e.g. 350" required />
+          <input type="number" id="Insulation_Cost" step="any" placeholder="e.g. 375" required />
         </div>
 
         <div class="field">
-          <label>Other Materials <span class="unit">INR/unit</span></label>
-          <input type="number" id="Other_Material_Cost" placeholder="e.g. 25000" required />
+          <label>Other Materials <span class="unit">INR</span></label>
+          <input type="number" id="Other_Material_Cost" step="any" placeholder="e.g. 33500" required />
         </div>
 
       </div>
     </div>
 
     <div class="card" style="margin-top:1.2rem">
-      <h2>Geometry Bounds</h2>
+      <div class="card-header">
+        <h2>Geometry Bounds</h2>
+        <button type="button" class="secondary-btn" id="autoFillBtn" onclick="autoFillBounds()">
+          ↻ Auto-fill Bounds for Rating
+        </button>
+      </div>
       <div class="form-grid">
 
         <div class="field">
           <label>Core Area Min <span class="unit">mm²</span></label>
-          <input type="number" id="Core_Area_min" placeholder="e.g. 14000" required />
+          <input type="number" id="Core_Area_min" step="any" placeholder="e.g. 10640" required />
         </div>
 
         <div class="field">
           <label>Core Area Max <span class="unit">mm²</span></label>
-          <input type="number" id="Core_Area_max" placeholder="e.g. 24000" required />
+          <input type="number" id="Core_Area_max" step="any" placeholder="e.g. 24553" required />
         </div>
 
         <div class="field">
           <label>Window Height Min <span class="unit">mm</span></label>
-          <input type="number" id="Window_Height_min" placeholder="e.g. 260" required />
+          <input type="number" id="Window_Height_min" step="any" placeholder="e.g. 380" required />
         </div>
 
         <div class="field">
           <label>Window Height Max <span class="unit">mm</span></label>
-          <input type="number" id="Window_Height_max" placeholder="e.g. 460" required />
+          <input type="number" id="Window_Height_max" step="any" placeholder="e.g. 780" required />
         </div>
 
         <div class="field">
           <label>Window Width Min <span class="unit">mm</span></label>
-          <input type="number" id="Window_Width_min" placeholder="e.g. 75" required />
+          <input type="number" id="Window_Width_min" step="any" placeholder="e.g. 110.8" required />
         </div>
 
         <div class="field">
           <label>Window Width Max <span class="unit">mm</span></label>
-          <input type="number" id="Window_Width_max" placeholder="e.g. 160" required />
+          <input type="number" id="Window_Width_max" step="any" placeholder="e.g. 332.4" required />
         </div>
 
       </div>
+      <div class="status-note" id="boundsNote"></div>
 
       <button id="submitBtn" onclick="submitPrediction()">⚡ Predict Design &amp; Cost</button>
       <div id="errorBox"></div>
@@ -476,7 +540,7 @@
           <circle cx="32" cy="32" r="31" stroke="#e0e7ef" stroke-width="2"/>
           <path d="M32 16v16l10 6" stroke="#c8d4e8" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
-        <p style="font-size:.9rem">Fill in the specification on the left<br>and click <strong>Predict</strong> to see results.</p>
+        <p style="font-size:.9rem">Select a preset or fill in a custom rating<br>and click <strong>Predict</strong> to see results.</p>
       </div>
     </div>
 
@@ -512,10 +576,11 @@
           </thead>
           <tbody id="resultsBody"></tbody>
         </table>
+        <div class="physics-strip" id="physicsStrip"></div>
       </div>
 
       <div id="warningBox">
-        <strong>⚠ Diagnostic warnings</strong> — review out-of-range or physics alerts below before quoting.
+        <strong>⚠ Diagnostic warnings</strong> — review band-aware range or physics alerts below before quoting.
         <ul id="warningList"></ul>
       </div>
     </div>
@@ -526,103 +591,156 @@
 
 <script>
 // ---------------------------------------------------------------------------
-// PRESETS (Physically verified geometry bounds & v4.2-aligned INR rates)
+// BUILT-IN FALLBACK PRESETS (exact rows from input_priors.json; auto-synced from /priors)
 // ---------------------------------------------------------------------------
-const PRESETS = {
+let PRESETS = {
   '200kva': {
-    Rating: 200, HV_Line_Voltage: 11000, LV_Line_Voltage: 433, Frequency: 50,
-    Vector_Group: 'Dyn11', Target_Pct_Impedance: 4.5, Cooling_Type: 'ONAN',
-    Standard_BIL: 75, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
-    Max_Flux_Density_max: 1.65, No_Load_Loss: 350, Load_Loss: 2800,
+    Rating: 200, HV_Line_Voltage: 22000, LV_Line_Voltage: 433, Frequency: 50,
+    Vector_Group: 'Dzn0', Target_Pct_Impedance: 5.375, Cooling_Type: 'ONAF',
+    Standard_BIL: 150, Conductor_Material: 'Al', Core_Grade: 'Hi-B',
+    Max_Flux_Density_max: 1.744, No_Load_Loss: 447.62, Load_Loss: 1343.47,
+    AMTSA1: 300.164, LV_Strip_Al_SE: 297.566, LV_Strip_Cu_SE: 706.4, HV_Wire_Cu_SE: 768.44,
     Capitalization: 0,
-    AMTSA1: 380, LV_Strip_Cu_SE: 1100, HV_Wire_Cu_SE: 1120,
-    Oil_Cost: 110, MS_Cost: 95, PS_Radiator_Cost: 7000,
-    Insulation_Cost: 350, Other_Material_Cost: 25000,
-    Core_Area_min: 14000, Core_Area_max: 24000,
-    Window_Height_min: 260, Window_Height_max: 460,
-    Window_Width_min: 75, Window_Width_max: 160,
+    Core_Area_min: 10683.08, Core_Area_max: 24653.26,
+    Window_Height_min: 380, Window_Height_max: 780,
+    Window_Width_min: 110.8, Window_Width_max: 332.4,
+    Oil_Cost: 105.024, MS_Cost: 70.444, PS_Radiator_Cost: 6978.13,
+    Insulation_Cost: 415.964, Other_Material_Cost: 39750.41,
   },
   '1mva': {
-    Rating: 1000, HV_Line_Voltage: 11000, LV_Line_Voltage: 433, Frequency: 50,
-    Vector_Group: 'Dyn11', Target_Pct_Impedance: 5.0, Cooling_Type: 'ONAN',
-    Standard_BIL: 75, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
-    Max_Flux_Density_max: 1.65, No_Load_Loss: 1150, Load_Loss: 10500,
+    Rating: 1000, HV_Line_Voltage: 33000, LV_Line_Voltage: 433, Frequency: 50,
+    Vector_Group: 'Dy11y11', Target_Pct_Impedance: 4.58, Cooling_Type: 'ONAN',
+    Standard_BIL: 200, Conductor_Material: 'Al', Core_Grade: 'M4',
+    Max_Flux_Density_max: 1.714, No_Load_Loss: 1765.14, Load_Loss: 8140.43,
+    AMTSA1: 260.014, LV_Strip_Al_SE: 336.194, LV_Strip_Cu_SE: 790.819, HV_Wire_Cu_SE: 785.834,
     Capitalization: 0,
-    AMTSA1: 380, LV_Strip_Cu_SE: 1100, HV_Wire_Cu_SE: 1120,
-    Oil_Cost: 110, MS_Cost: 95, PS_Radiator_Cost: 8500,
-    Insulation_Cost: 380, Other_Material_Cost: 60000,
-    Core_Area_min: 32000, Core_Area_max: 52000,
-    Window_Height_min: 450, Window_Height_max: 750,
-    Window_Width_min: 110, Window_Width_max: 220,
+    Core_Area_min: 24314.84, Core_Area_max: 56111.17,
+    Window_Height_min: 700, Window_Height_max: 1500,
+    Window_Width_min: 132.8, Window_Width_max: 398.4,
+    Oil_Cost: 121.595, MS_Cost: 71.183, PS_Radiator_Cost: 7655.39,
+    Insulation_Cost: 383.954, Other_Material_Cost: 20207.19,
   },
   '10mva': {
-    Rating: 10000, HV_Line_Voltage: 33000, LV_Line_Voltage: 11000, Frequency: 50,
-    Vector_Group: 'YNd11', Target_Pct_Impedance: 8.35, Cooling_Type: 'ONAF',
-    Standard_BIL: 170, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
-    Max_Flux_Density_max: 1.68, No_Load_Loss: 9500, Load_Loss: 55000,
+    Rating: 10000, HV_Line_Voltage: 66000, LV_Line_Voltage: 11000, Frequency: 50,
+    Vector_Group: 'YNd11', Target_Pct_Impedance: 7.941, Cooling_Type: 'OFAF',
+    Standard_BIL: 250, Conductor_Material: 'Cu', Core_Grade: 'M4',
+    Max_Flux_Density_max: 1.664, No_Load_Loss: 12875.73, Load_Loss: 49838.19,
+    AMTSA1: 308.625, LV_Strip_Al_SE: 307.993, LV_Strip_Cu_SE: 726.921, HV_Wire_Cu_SE: 847.343,
     Capitalization: 0,
-    AMTSA1: 385, LV_Strip_Cu_SE: 1120, HV_Wire_Cu_SE: 1140,
-    Oil_Cost: 110, MS_Cost: 100, PS_Radiator_Cost: 9000,
-    Insulation_Cost: 420, Other_Material_Cost: 150000,
-    Core_Area_min: 100000, Core_Area_max: 165000,
-    Window_Height_min: 850, Window_Height_max: 1400,
-    Window_Width_min: 180, Window_Width_max: 340,
+    Core_Area_min: 79160.02, Core_Area_max: 182676.96,
+    Window_Height_min: 2613.8, Window_Height_max: 5806.2,
+    Window_Width_min: 198.8, Window_Width_max: 596.4,
+    Oil_Cost: 112.817, MS_Cost: 92.719, PS_Radiator_Cost: 7266.17,
+    Insulation_Cost: 378.628, Other_Material_Cost: 75484.91,
   },
   '25mva': {
-    Rating: 25000, HV_Line_Voltage: 132000, LV_Line_Voltage: 11000, Frequency: 50,
-    Vector_Group: 'YNd11', Target_Pct_Impedance: 10.0, Cooling_Type: 'ODAF',
-    Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'ZDKH',
-    Max_Flux_Density_max: 1.68, No_Load_Loss: 18000, Load_Loss: 98000,
-    Capitalization: 0,
-    AMTSA1: 390, LV_Strip_Cu_SE: 1150, HV_Wire_Cu_SE: 1170,
-    Oil_Cost: 115, MS_Cost: 100, PS_Radiator_Cost: 10000,
-    Insulation_Cost: 450, Other_Material_Cost: 350000,
-    Core_Area_min: 165000, Core_Area_max: 255000,
-    Window_Height_min: 1100, Window_Height_max: 1800,
-    Window_Width_min: 240, Window_Width_max: 450,
+    Rating: 25000, HV_Line_Voltage: 110000, LV_Line_Voltage: 11000, Frequency: 50,
+    Vector_Group: 'Dyn1', Target_Pct_Impedance: 11.002, Cooling_Type: 'ONAF',
+    Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
+    Max_Flux_Density_max: 1.691, No_Load_Loss: 18374.74, Load_Loss: 56464.42,
+    AMTSA1: 266.434, LV_Strip_Al_SE: 321.946, LV_Strip_Cu_SE: 1030.783, HV_Wire_Cu_SE: 871.112,
+    Capitalization: 1,
+    Core_Area_min: 123195.58, Core_Area_max: 284297.49,
+    Window_Height_min: 3900, Window_Height_max: 8700,
+    Window_Width_min: 286.8, Window_Width_max: 860.4,
+    Oil_Cost: 95.387, MS_Cost: 121.016, PS_Radiator_Cost: 8883.89,
+    Insulation_Cost: 307.385, Other_Material_Cost: 170993.77,
   },
   '80mva': {
     Rating: 80000, HV_Line_Voltage: 132000, LV_Line_Voltage: 6600, Frequency: 50,
     Vector_Group: 'Dyn1', Target_Pct_Impedance: 10.727, Cooling_Type: 'ODAF',
     Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'ZDKH',
-    Max_Flux_Density_max: 1.652, No_Load_Loss: 27182, Load_Loss: 148054,
-    Capitalization: 0,
-    AMTSA1: 386, LV_Strip_Cu_SE: 1151, HV_Wire_Cu_SE: 1151,
-    Oil_Cost: 115, MS_Cost: 100, PS_Radiator_Cost: 10000,
-    Insulation_Cost: 450, Other_Material_Cost: 500000,
-    Core_Area_min: 240000, Core_Area_max: 360000,
-    Window_Height_min: 1400, Window_Height_max: 2200,
-    Window_Width_min: 300, Window_Width_max: 550,
+    Max_Flux_Density_max: 1.652, No_Load_Loss: 27181.76, Load_Loss: 148054.38,
+    AMTSA1: 385.97, LV_Strip_Al_SE: 425.931, LV_Strip_Cu_SE: 1150.975, HV_Wire_Cu_SE: 1189.766,
+    Capitalization: 1,
+    Core_Area_min: 225593.55, Core_Area_max: 520600.5,
+    Window_Height_min: 6100, Window_Height_max: 13650,
+    Window_Width_min: 330.8, Window_Width_max: 992.4,
+    Oil_Cost: 129.119, MS_Cost: 137.207, PS_Radiator_Cost: 8382.46,
+    Insulation_Cost: 460.668, Other_Material_Cost: 432515.88,
   },
 };
 
+// Sync live presets from artifacts/input_priors.json if deployed
+(async function syncPriors() {
+  try {
+    const res = await fetch('/priors');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.presets && Object.keys(data.presets).length > 0) {
+        PRESETS = { ...PRESETS, ...data.presets };
+      }
+    }
+  } catch (_) {}
+})();
+
 function loadPreset(key) {
   const p = PRESETS[key];
+  if (!p) return;
   for (const [k, v] of Object.entries(p)) {
+    if (k.startsWith('_')) continue;
     const el = document.getElementById(k);
     if (el) el.value = v;
   }
+  document.getElementById('boundsNote').textContent = '';
   document.getElementById('results').style.display = 'none';
   document.getElementById('placeholderCard').style.display = '';
   document.getElementById('errorBox').style.display = 'none';
 }
 
-// ---------------------------------------------------------------------------
-// FIELD LIST (must match Pydantic model)
-// ---------------------------------------------------------------------------
-const FIELDS = [
-  'Rating','HV_Line_Voltage','LV_Line_Voltage','Frequency',
-  'Vector_Group','Target_Pct_Impedance','Cooling_Type','Standard_BIL',
-  'Conductor_Material','Core_Grade','Max_Flux_Density_max',
-  'No_Load_Loss','Load_Loss','Capitalization',
-  'AMTSA1','LV_Strip_Cu_SE','HV_Wire_Cu_SE',
-  'Oil_Cost','MS_Cost','PS_Radiator_Cost','Insulation_Cost','Other_Material_Cost',
-  'Core_Area_min','Core_Area_max',
-  'Window_Height_min','Window_Height_max',
-  'Window_Width_min','Window_Width_max',
+const GEOMETRY_FIELDS = [
+  'Core_Area_min', 'Core_Area_max',
+  'Window_Height_min', 'Window_Height_max',
+  'Window_Width_min', 'Window_Width_max',
 ];
 
-const STRING_FIELDS = new Set(['Vector_Group','Cooling_Type','Conductor_Material','Core_Grade']);
+async function autoFillBounds() {
+  const ratingVal = parseFloat(document.getElementById('Rating').value);
+  const note = document.getElementById('boundsNote');
+  if (!ratingVal || ratingVal <= 0) {
+    note.textContent = 'Enter a valid Rating (kVA) first.';
+    return;
+  }
+
+  const btn = document.getElementById('autoFillBtn');
+  btn.disabled = true;
+  note.textContent = 'Fetching dataset geometry bounds…';
+
+  try {
+    const res = await fetch(`/defaults?rating=${encodeURIComponent(ratingVal)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    for (const f of GEOMETRY_FIELDS) {
+      const el = document.getElementById(f);
+      if (el && data.medians[f] !== undefined) el.value = data.medians[f];
+    }
+    note.textContent = `Loaded median geometry bounds for ${ratingVal.toLocaleString()} kVA (interpolated from ${data.bracket_kva[0].toLocaleString()}–${data.bracket_kva[1].toLocaleString()} kVA anchors).`;
+  } catch (e) {
+    note.textContent = `Auto-fill unavailable: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// FIELD LIST (matches all 29 raw features in schema.pkl)
+// ---------------------------------------------------------------------------
+const FIELDS = [
+  'Rating', 'HV_Line_Voltage', 'LV_Line_Voltage', 'Frequency',
+  'Vector_Group', 'Target_Pct_Impedance', 'Cooling_Type', 'Standard_BIL',
+  'Conductor_Material', 'Core_Grade', 'Max_Flux_Density_max',
+  'No_Load_Loss', 'Load_Loss', 'Capitalization',
+  'AMTSA1', 'LV_Strip_Al_SE', 'LV_Strip_Cu_SE', 'HV_Wire_Cu_SE',
+  'Oil_Cost', 'MS_Cost', 'PS_Radiator_Cost', 'Insulation_Cost', 'Other_Material_Cost',
+  'Core_Area_min', 'Core_Area_max',
+  'Window_Height_min', 'Window_Height_max',
+  'Window_Width_min', 'Window_Width_max',
+];
+
+const STRING_FIELDS = new Set(['Vector_Group', 'Cooling_Type', 'Conductor_Material', 'Core_Grade']);
 
 function collectPayload() {
   const payload = {};
@@ -646,17 +764,17 @@ function collectPayload() {
 // DISPLAY HELPERS
 // ---------------------------------------------------------------------------
 const UNITS = {
-  Total_Cost:'INR', Core_Width:'mm', Flux_Density:'T', LV_Turns:'turns',
-  LV_Width_Dia:'mm', LV_Thickness:'mm', HV_Width_Dia:'mm',
-  LV_to_HV_Gap:'mm', LV_Edge_Strip:'mm',
+  Total_Cost: 'INR', Core_Width: 'mm', Flux_Density: 'T', LV_Turns: 'turns',
+  LV_Width_Dia: 'mm', LV_Thickness: 'mm', HV_Width_Dia: 'mm',
+  LV_to_HV_Gap: 'mm', LV_Edge_Strip: 'mm',
 };
 
 const DISPLAY_NAMES = {
-  Total_Cost:'Total Cost', Core_Width:'Core Width',
-  Flux_Density:'Flux Density', LV_Turns:'LV Turns',
-  LV_Width_Dia:'LV Width/Dia', LV_Thickness:'LV Thickness',
-  HV_Width_Dia:'HV Width/Dia', LV_to_HV_Gap:'LV–HV Gap',
-  LV_Edge_Strip:'LV Edge Strip',
+  Total_Cost: 'Total Cost', Core_Width: 'Core Width',
+  Flux_Density: 'Flux Density', LV_Turns: 'LV Turns',
+  LV_Width_Dia: 'LV Width/Dia', LV_Thickness: 'LV Thickness',
+  HV_Width_Dia: 'HV Width/Dia', LV_to_HV_Gap: 'LV–HV Gap',
+  LV_Edge_Strip: 'LV Edge Strip',
 };
 
 function cleanLakh(val) {
@@ -666,14 +784,12 @@ function cleanLakh(val) {
 function renderResults(data) {
   const { hybrid, mlp, warnings, meta } = data;
 
-  // Cost banner (deduplicates trailing 'L' regardless of backend version)
   document.getElementById('costAmount').textContent = hybrid.Total_Cost.display;
   document.getElementById('costLakh').textContent   = cleanLakh(hybrid.Total_Cost.lakh) + ' Lakh';
   document.getElementById('costMlp').textContent    = cleanLakh(mlp.Total_Cost.lakh) + ' L';
   document.getElementById('costSource').textContent =
     meta && meta.cost_source ? `Cost uses ${meta.cost_source}` : 'Cost uses XGB (100%)';
 
-  // Table (skip Total_Cost — already in banner)
   const tbody = document.getElementById('resultsBody');
   tbody.innerHTML = '';
   for (const col of Object.keys(UNITS)) {
@@ -693,7 +809,17 @@ function renderResults(data) {
       </tr>`;
   }
 
-  // Warnings
+  const strip = document.getElementById('physicsStrip');
+  if (meta) {
+    strip.innerHTML = `
+      <span>Rounded LV Turns: <strong>${meta.lv_turns_rounded}</strong></span>
+      <span>LV Area (W×T): <strong>${meta.lv_conductor_area_mm2} mm²</strong></span>
+      <span>LV Current Density: <strong>${meta.lv_current_density_a_mm2} A/mm²</strong></span>
+    `;
+  } else {
+    strip.innerHTML = '';
+  }
+
   const wBox  = document.getElementById('warningBox');
   const wList = document.getElementById('warningList');
   if (warnings && warnings.length > 0) {
