@@ -261,6 +261,14 @@ def _apply_blend(
     xgb_kind='cost' → use xgb_a_res (cost-optimised model)
     xgb_kind='geo'  → use xgb_b_res (geometry-regularised model)
     xgb_kind=None   → MLP only (xgb_w will be 0.0 anyway)
+
+    Special case — Total_Cost sanity check:
+    The XGB cost model uses an asymmetric 5:1 objective that aggressively
+    penalises under-prediction.  For small distribution transformers this
+    causes XGB to over-predict by an order of magnitude while the MLP stays
+    within the correct range.  If the XGB cost prediction is more than 4×
+    the MLP cost prediction we fall back to MLP, which is better calibrated
+    at the small end.
     """
     blended = {}
     all_cols = set(mlp_res) | set(xgb_a_res) | set(xgb_b_res)
@@ -270,14 +278,23 @@ def _apply_blend(
             blended[col] = mlp_res.get(col, xgb_a_res.get(col, xgb_b_res.get(col)))
             continue
 
-        mw  = cfg.get("mlp_w", 1.0)
-        xw  = cfg.get("xgb_w", 0.0)
+        mw   = cfg.get("mlp_w", 1.0)
+        xw   = cfg.get("xgb_w", 0.0)
         kind = cfg.get("xgb_kind")
 
         xgb_src = xgb_b_res if kind == "geo" else xgb_a_res
 
-        m = mlp_res.get(col,   np.zeros(1))
-        x = xgb_src.get(col,  np.zeros(1))
+        m = mlp_res.get(col,  np.zeros(1))
+        x = xgb_src.get(col, np.zeros(1))
+
+        # Sanity check for Total_Cost: if XGB is >4× MLP, trust MLP instead
+        if col == "Total_Cost" and xw > 0:
+            mlp_val = float(np.mean(m))
+            xgb_val = float(np.mean(x))
+            if mlp_val > 0 and xgb_val / mlp_val > 4.0:
+                blended[col] = m   # fall back to MLP
+                continue
+
         blended[col] = mw * m + xw * x
     return blended
 
