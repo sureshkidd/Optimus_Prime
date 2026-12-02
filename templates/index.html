@@ -96,7 +96,6 @@
     }
     .field input.error { border-color: #e74c3c; }
 
-    /* full-width within grid */
     .span2 { grid-column: 1 / -1; }
 
     /* ── Submit button ── */
@@ -243,7 +242,6 @@
 <body>
 
 <header>
-  <!-- Lightning bolt icon -->
   <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
     <circle cx="18" cy="18" r="18" fill="rgba(255,255,255,0.12)"/>
     <path d="M20 6L10 20h8l-2 10 12-16h-8l2-8z" fill="#f0c040" stroke="#f0c040" stroke-linejoin="round"/>
@@ -261,9 +259,10 @@
       <h2>Quick Presets</h2>
       <div class="presets">
         <button class="preset-btn" onclick="loadPreset('200kva')">200 kVA ONAN</button>
-        <button class="preset-btn" onclick="loadPreset('1mva')">1 MVA OFAF</button>
+        <button class="preset-btn" onclick="loadPreset('1mva')">1 MVA ONAN</button>
         <button class="preset-btn" onclick="loadPreset('10mva')">10 MVA ONAF</button>
         <button class="preset-btn" onclick="loadPreset('25mva')">25 MVA ODAF</button>
+        <button class="preset-btn" onclick="loadPreset('80mva')">80 MVA ODAF</button>
       </div>
     </div>
 
@@ -307,7 +306,7 @@
 
         <div class="field">
           <label>% Impedance</label>
-          <input type="number" id="Target_Pct_Impedance" step="0.1" placeholder="e.g. 4.5" required />
+          <input type="number" id="Target_Pct_Impedance" step="any" placeholder="e.g. 4.5" required />
         </div>
 
         <div class="field">
@@ -323,8 +322,8 @@
         <div class="field">
           <label>Standard BIL <span class="unit">kV</span></label>
           <select id="Standard_BIL">
-            <option value="75">75</option>
-            <option value="95" selected>95</option>
+            <option value="75" selected>75</option>
+            <option value="95">95</option>
             <option value="125">125</option>
             <option value="170">170</option>
             <option value="325">325</option>
@@ -356,7 +355,7 @@
 
         <div class="field">
           <label>Max Flux Density <span class="unit">T</span></label>
-          <input type="number" id="Max_Flux_Density_max" step="0.01" placeholder="e.g. 1.65" required />
+          <input type="number" id="Max_Flux_Density_max" step="any" placeholder="e.g. 1.65" required />
         </div>
 
         <div class="field">
@@ -386,17 +385,17 @@
 
         <div class="field">
           <label>CRGO Core Steel <span class="unit">INR/kg</span></label>
-          <input type="number" id="AMTSA1" placeholder="e.g. 270" required />
+          <input type="number" id="AMTSA1" placeholder="e.g. 380" required />
         </div>
 
         <div class="field">
           <label>LV Conductor Cu <span class="unit">INR/kg</span></label>
-          <input type="number" id="LV_Strip_Cu_SE" placeholder="e.g. 860" required />
+          <input type="number" id="LV_Strip_Cu_SE" placeholder="e.g. 1100" required />
         </div>
 
         <div class="field">
           <label>HV Conductor Cu <span class="unit">INR/kg</span></label>
-          <input type="number" id="HV_Wire_Cu_SE" placeholder="e.g. 890" required />
+          <input type="number" id="HV_Wire_Cu_SE" placeholder="e.g. 1120" required />
         </div>
 
         <div class="field">
@@ -406,7 +405,7 @@
 
         <div class="field">
           <label>MS Tank Steel <span class="unit">INR/kg</span></label>
-          <input type="number" id="MS_Cost" placeholder="e.g. 100" required />
+          <input type="number" id="MS_Cost" placeholder="e.g. 95" required />
         </div>
 
         <div class="field">
@@ -433,32 +432,32 @@
 
         <div class="field">
           <label>Core Area Min <span class="unit">mm²</span></label>
-          <input type="number" id="Core_Area_min" placeholder="e.g. 123000" required />
+          <input type="number" id="Core_Area_min" placeholder="e.g. 14000" required />
         </div>
 
         <div class="field">
           <label>Core Area Max <span class="unit">mm²</span></label>
-          <input type="number" id="Core_Area_max" placeholder="e.g. 165000" required />
+          <input type="number" id="Core_Area_max" placeholder="e.g. 24000" required />
         </div>
 
         <div class="field">
           <label>Window Height Min <span class="unit">mm</span></label>
-          <input type="number" id="Window_Height_min" placeholder="e.g. 310" required />
+          <input type="number" id="Window_Height_min" placeholder="e.g. 260" required />
         </div>
 
         <div class="field">
           <label>Window Height Max <span class="unit">mm</span></label>
-          <input type="number" id="Window_Height_max" placeholder="e.g. 620" required />
+          <input type="number" id="Window_Height_max" placeholder="e.g. 460" required />
         </div>
 
         <div class="field">
           <label>Window Width Min <span class="unit">mm</span></label>
-          <input type="number" id="Window_Width_min" placeholder="e.g. 80" required />
+          <input type="number" id="Window_Width_min" placeholder="e.g. 75" required />
         </div>
 
         <div class="field">
           <label>Window Width Max <span class="unit">mm</span></label>
-          <input type="number" id="Window_Width_max" placeholder="e.g. 240" required />
+          <input type="number" id="Window_Width_max" placeholder="e.g. 160" required />
         </div>
 
       </div>
@@ -496,7 +495,7 @@
         <div style="text-align:right">
           <div class="label">MLP only (pre-correction)</div>
           <div style="font-size:1.1rem;font-weight:600" id="costMlp">—</div>
-          <div style="font-size:.72rem;opacity:.7;margin-top:.15rem">Cost uses XGB (100%)</div>
+          <div id="costSource" style="font-size:.72rem;opacity:.75;margin-top:.15rem">Cost uses XGB (100%)</div>
         </div>
       </div>
 
@@ -516,71 +515,84 @@
       </div>
 
       <div id="warningBox">
-        <strong>⚠ Out-of-range outputs</strong> — these predictions fall outside the p5–p95 training distribution. The spec may be unusual.
+        <strong>⚠ Diagnostic warnings</strong> — review out-of-range or physics alerts below before quoting.
         <ul id="warningList"></ul>
       </div>
     </div>
   </div>
 </main>
 
-<footer>Transformer Design Predictor · MLP + XGBoost Hybrid · Internal use only</footer>
+<footer>Transformer Design Predictor · MLP + XGBoost Hybrid (v4.2) · Internal use only</footer>
 
 <script>
 // ---------------------------------------------------------------------------
-// PRESETS
+// PRESETS (Physically verified geometry bounds & v4.2-aligned INR rates)
 // ---------------------------------------------------------------------------
 const PRESETS = {
   '200kva': {
-    Rating:200, HV_Line_Voltage:11000, LV_Line_Voltage:433, Frequency:50,
-    Vector_Group:'Dyn11', Target_Pct_Impedance:4.5, Cooling_Type:'ONAN',
-    Standard_BIL:95, Conductor_Material:'Cu', Core_Grade:'Hi-B',
-    Max_Flux_Density_max:1.65, No_Load_Loss:350, Load_Loss:2800,
-    Capitalization:0,
-    AMTSA1:270, LV_Strip_Cu_SE:860, HV_Wire_Cu_SE:890,
-    Oil_Cost:110, MS_Cost:100, PS_Radiator_Cost:7000,
-    Insulation_Cost:350, Other_Material_Cost:25000,
-    Core_Area_min:123000, Core_Area_max:165000,
-    Window_Height_min:310, Window_Height_max:620,
-    Window_Width_min:80, Window_Width_max:240,
+    Rating: 200, HV_Line_Voltage: 11000, LV_Line_Voltage: 433, Frequency: 50,
+    Vector_Group: 'Dyn11', Target_Pct_Impedance: 4.5, Cooling_Type: 'ONAN',
+    Standard_BIL: 75, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
+    Max_Flux_Density_max: 1.65, No_Load_Loss: 350, Load_Loss: 2800,
+    Capitalization: 0,
+    AMTSA1: 380, LV_Strip_Cu_SE: 1100, HV_Wire_Cu_SE: 1120,
+    Oil_Cost: 110, MS_Cost: 95, PS_Radiator_Cost: 7000,
+    Insulation_Cost: 350, Other_Material_Cost: 25000,
+    Core_Area_min: 14000, Core_Area_max: 24000,
+    Window_Height_min: 260, Window_Height_max: 460,
+    Window_Width_min: 75, Window_Width_max: 160,
   },
   '1mva': {
-    Rating:1000, HV_Line_Voltage:11000, LV_Line_Voltage:433, Frequency:50,
-    Vector_Group:'Dyn11', Target_Pct_Impedance:5.0, Cooling_Type:'OFAF',
-    Standard_BIL:95, Conductor_Material:'Cu', Core_Grade:'Hi-B',
-    Max_Flux_Density_max:1.65, No_Load_Loss:1150, Load_Loss:10500,
-    Capitalization:0,
-    AMTSA1:270, LV_Strip_Cu_SE:860, HV_Wire_Cu_SE:890,
-    Oil_Cost:110, MS_Cost:100, PS_Radiator_Cost:9000,
-    Insulation_Cost:420, Other_Material_Cost:60000,
-    Core_Area_min:216000, Core_Area_max:360000,
-    Window_Height_min:600, Window_Height_max:1200,
-    Window_Width_min:120, Window_Width_max:480,
+    Rating: 1000, HV_Line_Voltage: 11000, LV_Line_Voltage: 433, Frequency: 50,
+    Vector_Group: 'Dyn11', Target_Pct_Impedance: 5.0, Cooling_Type: 'ONAN',
+    Standard_BIL: 75, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
+    Max_Flux_Density_max: 1.65, No_Load_Loss: 1150, Load_Loss: 10500,
+    Capitalization: 0,
+    AMTSA1: 380, LV_Strip_Cu_SE: 1100, HV_Wire_Cu_SE: 1120,
+    Oil_Cost: 110, MS_Cost: 95, PS_Radiator_Cost: 8500,
+    Insulation_Cost: 380, Other_Material_Cost: 60000,
+    Core_Area_min: 32000, Core_Area_max: 52000,
+    Window_Height_min: 450, Window_Height_max: 750,
+    Window_Width_min: 110, Window_Width_max: 220,
   },
   '10mva': {
-    Rating:10000, HV_Line_Voltage:33000, LV_Line_Voltage:11000, Frequency:50,
-    Vector_Group:'YNd11', Target_Pct_Impedance:7.5, Cooling_Type:'ONAF',
-    Standard_BIL:170, Conductor_Material:'Cu', Core_Grade:'Hi-B',
-    Max_Flux_Density_max:1.68, No_Load_Loss:12000, Load_Loss:75000,
-    Capitalization:0,
-    AMTSA1:270, LV_Strip_Cu_SE:860, HV_Wire_Cu_SE:890,
-    Oil_Cost:110, MS_Cost:100, PS_Radiator_Cost:9000,
-    Insulation_Cost:420, Other_Material_Cost:150000,
-    Core_Area_min:537000, Core_Area_max:814000,
-    Window_Height_min:1800, Window_Height_max:3600,
-    Window_Width_min:200, Window_Width_max:650,
+    Rating: 10000, HV_Line_Voltage: 33000, LV_Line_Voltage: 11000, Frequency: 50,
+    Vector_Group: 'YNd11', Target_Pct_Impedance: 8.35, Cooling_Type: 'ONAF',
+    Standard_BIL: 170, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
+    Max_Flux_Density_max: 1.68, No_Load_Loss: 9500, Load_Loss: 55000,
+    Capitalization: 0,
+    AMTSA1: 385, LV_Strip_Cu_SE: 1120, HV_Wire_Cu_SE: 1140,
+    Oil_Cost: 110, MS_Cost: 100, PS_Radiator_Cost: 9000,
+    Insulation_Cost: 420, Other_Material_Cost: 150000,
+    Core_Area_min: 100000, Core_Area_max: 165000,
+    Window_Height_min: 850, Window_Height_max: 1400,
+    Window_Width_min: 180, Window_Width_max: 340,
   },
   '25mva': {
-    Rating:25000, HV_Line_Voltage:132000, LV_Line_Voltage:11000, Frequency:50,
-    Vector_Group:'YNd11', Target_Pct_Impedance:10.0, Cooling_Type:'ODAF',
-    Standard_BIL:550, Conductor_Material:'Al', Core_Grade:'ZDKH',
-    Max_Flux_Density_max:1.70, No_Load_Loss:22000, Load_Loss:125000,
-    Capitalization:0,
-    AMTSA1:270, LV_Strip_Cu_SE:860, HV_Wire_Cu_SE:890,
-    Oil_Cost:110, MS_Cost:100, PS_Radiator_Cost:10000,
-    Insulation_Cost:450, Other_Material_Cost:350000,
-    Core_Area_min:930000, Core_Area_max:1200000,
-    Window_Height_min:3500, Window_Height_max:7000,
-    Window_Width_min:280, Window_Width_max:900,
+    Rating: 25000, HV_Line_Voltage: 132000, LV_Line_Voltage: 11000, Frequency: 50,
+    Vector_Group: 'YNd11', Target_Pct_Impedance: 10.0, Cooling_Type: 'ODAF',
+    Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'ZDKH',
+    Max_Flux_Density_max: 1.68, No_Load_Loss: 18000, Load_Loss: 98000,
+    Capitalization: 0,
+    AMTSA1: 390, LV_Strip_Cu_SE: 1150, HV_Wire_Cu_SE: 1170,
+    Oil_Cost: 115, MS_Cost: 100, PS_Radiator_Cost: 10000,
+    Insulation_Cost: 450, Other_Material_Cost: 350000,
+    Core_Area_min: 165000, Core_Area_max: 255000,
+    Window_Height_min: 1100, Window_Height_max: 1800,
+    Window_Width_min: 240, Window_Width_max: 450,
+  },
+  '80mva': {
+    Rating: 80000, HV_Line_Voltage: 132000, LV_Line_Voltage: 6600, Frequency: 50,
+    Vector_Group: 'Dyn1', Target_Pct_Impedance: 10.727, Cooling_Type: 'ODAF',
+    Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'ZDKH',
+    Max_Flux_Density_max: 1.652, No_Load_Loss: 27182, Load_Loss: 148054,
+    Capitalization: 0,
+    AMTSA1: 386, LV_Strip_Cu_SE: 1151, HV_Wire_Cu_SE: 1151,
+    Oil_Cost: 115, MS_Cost: 100, PS_Radiator_Cost: 10000,
+    Insulation_Cost: 450, Other_Material_Cost: 500000,
+    Core_Area_min: 240000, Core_Area_max: 360000,
+    Window_Height_min: 1400, Window_Height_max: 2200,
+    Window_Width_min: 300, Window_Width_max: 550,
   },
 };
 
@@ -590,7 +602,6 @@ function loadPreset(key) {
     const el = document.getElementById(k);
     if (el) el.value = v;
   }
-  // clear previous results
   document.getElementById('results').style.display = 'none';
   document.getElementById('placeholderCard').style.display = '';
   document.getElementById('errorBox').style.display = 'none';
@@ -648,18 +659,19 @@ const DISPLAY_NAMES = {
   LV_Edge_Strip:'LV Edge Strip',
 };
 
-function fmt(col, obj) {
-  if (col === 'Total_Cost') return obj.lakh ? `${obj.lakh} L` : obj.display;
-  return obj.display;
+function cleanLakh(val) {
+  return String(val ?? '').replace(/\s*L(akh)?$/i, '').trim();
 }
 
 function renderResults(data) {
-  const { hybrid, mlp, warnings } = data;
+  const { hybrid, mlp, warnings, meta } = data;
 
-  // Cost banner
+  // Cost banner (deduplicates trailing 'L' regardless of backend version)
   document.getElementById('costAmount').textContent = hybrid.Total_Cost.display;
-  document.getElementById('costLakh').textContent   = hybrid.Total_Cost.lakh + ' Lakh';
-  document.getElementById('costMlp').textContent    = mlp.Total_Cost.lakh + ' L';
+  document.getElementById('costLakh').textContent   = cleanLakh(hybrid.Total_Cost.lakh) + ' Lakh';
+  document.getElementById('costMlp').textContent    = cleanLakh(mlp.Total_Cost.lakh) + ' L';
+  document.getElementById('costSource').textContent =
+    meta && meta.cost_source ? `Cost uses ${meta.cost_source}` : 'Cost uses XGB (100%)';
 
   // Table (skip Total_Cost — already in banner)
   const tbody = document.getElementById('resultsBody');
@@ -718,10 +730,10 @@ async function submitPrediction() {
   document.getElementById('spinner').style.display = 'block';
 
   try {
-    const res  = await fetch('/predict', {
-      method:  'POST',
+    const res = await fetch('/predict', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(payload),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -739,7 +751,6 @@ async function submitPrediction() {
   }
 }
 
-// Allow Enter key to submit
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') submitPrediction();
 });
