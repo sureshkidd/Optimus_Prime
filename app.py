@@ -6,7 +6,7 @@ Uses already-uploaded v4.2 artifacts + artifacts/input_priors.json (no retrainin
   GET      /health     -> Startup status & loaded schema diagnostics
   GET      /priors     -> Dataset-verified presets & rating-curve anchors
   GET      /defaults   -> Log-interpolated geometry bounds & median rates for any kVA
-  POST     /predict    -> Hybrid MLP + XGBoost prediction with band-aware warnings
+  POST     /predict    -> Hybrid MLP + XGBoost prediction with Indian INR / Lakhs / Crores formatting
 """
 
 import json
@@ -114,6 +114,42 @@ _RATIO_TO_PHYSICAL = {
     "LV_Width_Dia_Ratio": "LV_Width_Dia",
 }
 _PHYSICAL_TO_RATIO = {v: k for k, v in _RATIO_TO_PHYSICAL.items()}
+
+
+# ---------------------------------------------------------------------------
+# INDIAN CURRENCY FORMATTING HELPERS
+# ---------------------------------------------------------------------------
+
+def _format_inr(amount: float) -> str:
+    """Format INR with Indian grouping: 41139546 -> '₹ 4,11,39,546'."""
+    n = int(round(amount))
+    sign = "-" if n < 0 else ""
+    s = str(abs(n))
+    if len(s) <= 3:
+        return f"{sign}₹ {s}"
+    last3, rest = s[-3:], s[:-3]
+    groups = []
+    while len(rest) > 2:
+        groups.append(rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        groups.append(rest)
+    return f"{sign}₹ {','.join(reversed(groups))},{last3}"
+
+
+def _format_lakhs_crores(amount: float, short: bool = False) -> str:
+    """Format INR in Crores (>= 1 Cr) or Lakhs (>= 1 L)."""
+    sign = "-" if amount < 0 else ""
+    abs_val = abs(amount)
+    if abs_val >= 1e7:
+        val = abs_val / 1e7
+        unit = "Cr" if short else ("Crore" if round(val, 2) == 1.0 else "Crores")
+        return f"{sign}₹ {val:.2f} {unit}"
+    if abs_val >= 1e5:
+        val = abs_val / 1e5
+        unit = "L" if short else ("Lakh" if round(val, 2) == 1.0 else "Lakhs")
+        return f"{sign}₹ {val:.2f} {unit}"
+    return _format_inr(amount)
 
 
 # ---------------------------------------------------------------------------
@@ -537,7 +573,11 @@ def run_prediction(specs_df: pd.DataFrame) -> tuple[dict[str, float], dict[str, 
                 else:
                     blended_inr = mw * mlp_inr + xw * xgb_inr
                     hybrid_unscaled[col] = np.log(np.maximum(blended_inr, 1.0))
-                    cost_source = "XGB (100%)" if mw == 0 else f"Blend ({int(round(mw * 100))}% MLP / {int(round(xw * 100))}% XGB)"
+                    cost_source = (
+                        "XGB (100%)"
+                        if mw == 0
+                        else f"Blend ({int(round(mw * 100))}% MLP / {int(round(xw * 100))}% XGB)"
+                    )
             else:
                 hybrid_unscaled[col] = mw * mlp_unscaled[col] + xw * xgb_unscaled[col]
         else:
@@ -579,7 +619,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Optimus Prime - Transformer Design Predictor",
     description="Predicts optimal design parameters and cost for power transformers (v4.2).",
-    version="4.2.1",
+    version="4.2.2",
     lifespan=lifespan,
 )
 
@@ -688,7 +728,6 @@ async def predict(spec: TransformerSpec):
     )
 
     if band_priors:
-        # Check input geometry bounds against dataset distribution for this rating
         for col, (lo, hi) in band_priors["input_p5_p95"].items():
             val = float(row_dict.get(col, 0.0))
             if val < lo * 0.75 or val > hi * 1.35:
@@ -697,12 +736,10 @@ async def predict(spec: TransformerSpec):
                     f"({lo:,.1f} – {hi:,.1f}) — click 'Auto-fill Bounds' to align"
                 )
 
-        # Check predicted outputs against dataset p5-p95 for this rating
         for col, val in hybrid_out.items():
             bounds = band_priors["output_p5_p95"].get(col)
             if bounds is not None:
                 lo, hi = bounds
-                # Allow slight slack when lo == hi (e.g., HV_Width_Dia floored at 4.0 mm)
                 pad = max(abs(hi) * 0.08, 0.5) if lo == hi else 0.0
                 if val < (lo - pad) or val > (hi + pad):
                     warnings_out.append(
@@ -735,7 +772,7 @@ async def predict(spec: TransformerSpec):
     if meta["cost_source"].startswith("MLP fallback"):
         warnings_out.append("Cost fell back to MLP because XGBoost deviated >4x from MLP.")
 
-    # Format display payload
+    # Format display payload with Indian comma grouping + Lakhs/Crores
     formatted_hybrid, formatted_mlp = {}, {}
     for col in _PRIMARY_TARGET_DISPLAY:
         unit = TARGET_UNITS.get(col, "")
@@ -744,15 +781,17 @@ async def predict(spec: TransformerSpec):
         if col == "Total_Cost":
             formatted_hybrid[col] = {
                 "value": round(h, 0),
-                "display": f"₹ {h:,.0f}",
+                "display": _format_inr(h),
                 "unit": unit,
-                "lakh": f"{h / 1e5:.2f}",
+                "lakh": _format_lakhs_crores(h, short=False),
+                "short": _format_lakhs_crores(h, short=True),
             }
             formatted_mlp[col] = {
                 "value": round(m, 0),
-                "display": f"₹ {m:,.0f}",
+                "display": _format_inr(m),
                 "unit": unit,
-                "lakh": f"{m / 1e5:.2f}",
+                "lakh": _format_lakhs_crores(m, short=False),
+                "short": _format_lakhs_crores(m, short=True),
             }
         else:
             formatted_hybrid[col] = {"value": round(h, 3), "display": f"{h:.3f}", "unit": unit}
