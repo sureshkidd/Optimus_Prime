@@ -184,7 +184,7 @@
     }
     .cost-banner .label  { font-size: .82rem; opacity: .8; }
     .cost-banner .amount { font-size: 1.9rem; font-weight: 800; }
-    .cost-banner .lakh   { font-size: .9rem;  opacity: .85; margin-top: .1rem; }
+    .cost-banner .lakh   { font-size: .95rem; font-weight: 600; opacity: .92; margin-top: .15rem; }
 
     /* Results table */
     .results-table {
@@ -717,7 +717,7 @@ async function autoFillBounds() {
       const el = document.getElementById(f);
       if (el && data.medians[f] !== undefined) el.value = data.medians[f];
     }
-    note.textContent = `Loaded median geometry bounds for ${ratingVal.toLocaleString()} kVA (interpolated from ${data.bracket_kva[0].toLocaleString()}–${data.bracket_kva[1].toLocaleString()} kVA anchors).`;
+    note.textContent = `Loaded median geometry bounds for ${ratingVal.toLocaleString('en-IN')} kVA (interpolated from ${data.bracket_kva[0].toLocaleString('en-IN')}–${data.bracket_kva[1].toLocaleString('en-IN')} kVA anchors).`;
   } catch (e) {
     note.textContent = `Auto-fill unavailable: ${e.message}`;
   } finally {
@@ -761,7 +761,7 @@ function collectPayload() {
 }
 
 // ---------------------------------------------------------------------------
-// DISPLAY HELPERS
+// DISPLAY HELPERS (Indian INR grouping + automatic Lakhs / Crores)
 // ---------------------------------------------------------------------------
 const UNITS = {
   Total_Cost: 'INR', Core_Width: 'mm', Flux_Density: 'T', LV_Turns: 'turns',
@@ -777,16 +777,42 @@ const DISPLAY_NAMES = {
   LV_Edge_Strip: 'LV Edge Strip',
 };
 
-function cleanLakh(val) {
-  return String(val ?? '').replace(/\s*L(akh)?$/i, '').trim();
+const inrFormatter = new Intl.NumberFormat('en-IN', {
+  maximumFractionDigits: 0,
+});
+
+function formatINR(amount) {
+  const n = Math.round(Number(amount) || 0);
+  return '₹ ' + inrFormatter.format(n);
+}
+
+function formatLakhsCrores(amount, shortUnit = false) {
+  const n = Number(amount) || 0;
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+
+  if (abs >= 1e7) {
+    const val = (abs / 1e7).toFixed(2);
+    const unit = shortUnit ? 'Cr' : (parseFloat(val) === 1 ? 'Crore' : 'Crores');
+    return `${sign}₹ ${val} ${unit}`;
+  }
+  if (abs >= 1e5) {
+    const val = (abs / 1e5).toFixed(2);
+    const unit = shortUnit ? 'L' : (parseFloat(val) === 1 ? 'Lakh' : 'Lakhs');
+    return `${sign}₹ ${val} ${unit}`;
+  }
+  return `${sign}₹ ${inrFormatter.format(Math.round(abs))}`;
 }
 
 function renderResults(data) {
   const { hybrid, mlp, warnings, meta } = data;
 
-  document.getElementById('costAmount').textContent = hybrid.Total_Cost.display;
-  document.getElementById('costLakh').textContent   = cleanLakh(hybrid.Total_Cost.lakh) + ' Lakh';
-  document.getElementById('costMlp').textContent    = cleanLakh(mlp.Total_Cost.lakh) + ' L';
+  const hybridCost = hybrid.Total_Cost.value;
+  const mlpCost    = mlp.Total_Cost.value;
+
+  document.getElementById('costAmount').textContent = formatINR(hybridCost);
+  document.getElementById('costLakh').textContent   = formatLakhsCrores(hybridCost, false);
+  document.getElementById('costMlp').textContent    = formatLakhsCrores(mlpCost, true);
   document.getElementById('costSource').textContent =
     meta && meta.cost_source ? `Cost uses ${meta.cost_source}` : 'Cost uses XGB (100%)';
 
